@@ -7,8 +7,7 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "test": "node --test \"test/**/*.test.js\"",
-    "test:unit": "node --test \"test/shared/*.test.js\" \"test/worker/*.test.js\" \"test/skill/*.test.js\"",
+    "test": "node --test \"test/shared/*.test.js\" \"test/worker/*.test.js\" \"test/skill/*.test.js\"",
     "build": "node scripts/build-skill.mjs",
     "deploy:worker": "npx wrangler deploy",
     "verify": "npm test && npm run build && node --test test/build/skill-artifact.test.js"

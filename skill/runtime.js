@@ -1,31 +1,51 @@
-import { parseSecretConfig, parseSkillInput } from '../shared/contract.js';
+import { extractWeatherLocation, parseSecretConfig, parseSkillInput } from '../shared/contract.js';
 import { fuseAndRank } from '../shared/ranker.js';
-import { formatSearchDigest } from '../shared/formatter.js';
+import { formatSearchDigest, formatUrlDigest } from '../shared/formatter.js';
 import {
   fetchDdgJsonp,
+  fetchDirectUrlClient,
+  fetchGdeltNewsClient,
   fetchHackerNewsClient,
+  fetchOpenMeteoWeatherClient,
   fetchWikidataClient,
   fetchWikipediaClient
 } from './fallback-providers.js';
 
 async function runClientFallback(input, { fetchImpl = fetch, jsonpImpl = fetchDdgJsonp } = {}) {
   if (input.mode === 'url') {
-    throw new Error('Reading arbitrary webpage URLs requires the Edge Worker (blocked in pure-client mode by browser CORS).');
+    const doc = await fetchDirectUrlClient(input.query, { fetchImpl });
+    return formatUrlDigest(doc, { maxChars: 3000 });
   }
 
-  const [ddgRes, wikiRes, hnRes, wdRes] = await Promise.allSettled([
+  const weatherLoc = extractWeatherLocation(input.query);
+  const weatherPromise = weatherLoc
+    ? fetchOpenMeteoWeatherClient(weatherLoc, { fetchImpl })
+    : Promise.resolve(null);
+
+  const [ddgRes, wikiRes, hnRes, wdRes, gdeltRes, weatherRes] = await Promise.allSettled([
     jsonpImpl(input.query),
     fetchWikipediaClient(input.query, { fetchImpl }),
     fetchHackerNewsClient(input.query, { fetchImpl }),
-    fetchWikidataClient(input.query, { fetchImpl })
+    fetchWikidataClient(input.query, { fetchImpl }),
+    fetchGdeltNewsClient(input.query, { fetchImpl }),
+    weatherPromise
   ]);
 
   let instantAnswer = '';
   const items = [];
 
+  if (weatherRes.status === 'fulfilled' && weatherRes.value) {
+    instantAnswer = weatherRes.value.summary;
+    if (weatherRes.value.item) {
+      items.push(weatherRes.value.item);
+    }
+  }
+
   if (ddgRes.status === 'fulfilled' && ddgRes.value) {
     const d = ddgRes.value;
-    instantAnswer = d.Answer || d.AbstractText || d.Definition || '';
+    if (!instantAnswer) {
+      instantAnswer = d.Answer || d.AbstractText || d.Definition || '';
+    }
     if (d.AbstractURL && d.Heading) {
       items.push({
         title: d.Heading,
@@ -37,7 +57,11 @@ async function runClientFallback(input, { fetchImpl = fetch, jsonpImpl = fetchDd
     }
   }
 
-  for (const res of [wikiRes, hnRes, wdRes]) {
+  const listSources = input.mode === 'news'
+    ? [gdeltRes, hnRes, wikiRes, wdRes]
+    : [wikiRes, gdeltRes, hnRes, wdRes];
+
+  for (const res of listSources) {
     if (res.status === 'fulfilled' && Array.isArray(res.value)) {
       items.push(...res.value);
     }

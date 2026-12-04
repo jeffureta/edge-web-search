@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSkillInput, parseSecretConfig } from '../../shared/contract.js';
+import { parseSkillInput, parseSecretConfig, extractWeatherLocation } from '../../shared/contract.js';
 
 describe('parseSkillInput', () => {
   it('parses JSON string with explicit mode', () => {
@@ -67,5 +67,24 @@ describe('parseSecretConfig', () => {
     assert.deepEqual(parseSecretConfig('tok123', ''), {
       transport: 'client-only'
     });
+  });
+});
+
+describe('extractWeatherLocation', () => {
+  it('extracts location from "weather in <city>" and "forecast for <city>"', () => {
+    assert.equal(extractWeatherLocation('weather in Tagaytay?'), 'Tagaytay');
+    assert.equal(extractWeatherLocation('What is the forecast for San Francisco today'), 'San Francisco');
+    assert.equal(extractWeatherLocation('temperature in Manila'), 'Manila');
+  });
+
+  it('extracts location from "<city> weather" or "<city> forecast"', () => {
+    assert.equal(extractWeatherLocation('Tokyo weather'), 'Tokyo');
+    assert.equal(extractWeatherLocation('Tagaytay forecast'), 'Tagaytay');
+  });
+
+  it('returns null for non-weather queries', () => {
+    assert.equal(extractWeatherLocation('latest AI news'), null);
+    assert.equal(extractWeatherLocation('how does photosynthesis work'), null);
+    assert.equal(extractWeatherLocation('weather'), null);
   });
 });

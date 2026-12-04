@@ -212,6 +212,13 @@ export function parseAndValidateSkillMd(rawText, { expectedFolderName } = {}) {
     }
   }
 
+  if (
+    frontmatter.metadata?.['require-secret'] === false &&
+    frontmatter.metadata?.['require-secret-description']
+  ) {
+    errors.push('metadata.require-secret-description should be omitted when metadata.require-secret is false.');
+  }
+
   if (!body) {
     errors.push('SKILL.md must have a non-empty Markdown instructions body after the closing "---".');
   }
@@ -252,6 +259,14 @@ export function validateLandingPageInstallContract(html, expectedFolderUrl) {
 
   if (!doc.includes('self-check-results')) {
     errors.push('Landing page must include the Live Compatibility Self-Check container (#self-check-results).');
+  }
+
+  if (!doc.includes('live-test-bench')) {
+    errors.push('Landing page must include the Live Search Test Bench form (#live-test-bench).');
+  }
+
+  if (!doc.includes('test-bench-output')) {
+    errors.push('Landing page must include the Live Search Test Bench output (#test-bench-output).');
   }
 
   return { ok: errors.length === 0, errors };

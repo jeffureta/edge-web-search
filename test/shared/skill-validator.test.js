@@ -126,15 +126,39 @@ describe('parseAndValidateSkillMd', () => {
     const emptyBody = VALID_SKILL.split('---').slice(0, 2).join('---') + '---\n   \n';
     assert.equal(parseAndValidateSkillMd(emptyBody).ok, false);
   });
+
+  it('accepts require-secret: false without description, but rejects stale require-secret-description', () => {
+    const cleanNoSecret = [
+      '---',
+      'name: edge-web-search',
+      'description: Search the live internet for up-to-date facts.',
+      'metadata:',
+      '  require-secret: false',
+      '  homepage: https://github.com/jeffureta/edge-web-search',
+      '---',
+      '',
+      '# Edge Web Search',
+      '',
+      'Call `run_js`.'
+    ].join('\n');
+    assert.equal(parseAndValidateSkillMd(cleanNoSecret).ok, true);
+
+    const staleDesc = VALID_SKILL.replace('require-secret: true', 'require-secret: false');
+    const staleRes = parseAndValidateSkillMd(staleDesc);
+    assert.equal(staleRes.ok, false);
+    assert.ok(staleRes.errors.some((e) => /require-secret-description/i.test(e)));
+  });
 });
 
 describe('validateLandingPageInstallContract', () => {
-  it('passes when landing page advertises folder URL, copy control, and self-check without /SKILL.md', () => {
+  it('passes when landing page advertises folder URL, copy control, self-check, and test bench without /SKILL.md', () => {
     const html = `<!DOCTYPE html><html><body>
       <code data-install-url>https://jeffureta.github.io/edge-web-search/</code>
       <button id="copy-url-btn">Copy Folder URL</button>
       <div id="self-check-results"></div>
       <button id="rerun-check-btn">Re-run Live Check</button>
+      <form id="live-test-bench"></form>
+      <pre id="test-bench-output"></pre>
     </body></html>`;
     const res = validateLandingPageInstallContract(html, 'https://jeffureta.github.io/edge-web-search/');
     assert.equal(res.ok, true);
@@ -146,8 +170,21 @@ describe('validateLandingPageInstallContract', () => {
       <code>https://jeffureta.github.io/edge-web-search/SKILL.md</code>
       <button id="copy-url-btn">Copy Folder URL</button>
       <div id="self-check-results"></div>
+      <form id="live-test-bench"></form>
+      <pre id="test-bench-output"></pre>
     </body></html>`;
     const res = validateLandingPageInstallContract(html, 'https://jeffureta.github.io/edge-web-search/');
     assert.equal(res.ok, false);
+  });
+
+  it('fails if live-test-bench or test-bench-output is missing', () => {
+    const html = `<!DOCTYPE html><html><body>
+      <code data-install-url>https://jeffureta.github.io/edge-web-search/</code>
+      <button id="copy-url-btn">Copy Folder URL</button>
+      <div id="self-check-results"></div>
+    </body></html>`;
+    const res = validateLandingPageInstallContract(html, 'https://jeffureta.github.io/edge-web-search/');
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some((e) => /live-test-bench/i.test(e)));
   });
 });

@@ -2,8 +2,7 @@
 name: edge-web-search
 description: Search the live internet for up-to-date facts, breaking news, prices, weather, or read a specific webpage URL.
 metadata:
-  require-secret: true
-  require-secret-description: Enter your Edge Web Search token, worker-url|token, or client-only for zero-proxy mode.
+  require-secret: false
   homepage: https://github.com/jeffureta/edge-web-search
 ---
 

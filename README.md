@@ -1,0 +1,20 @@
+# edge-web-search
+
+A **\$0, zero-API-key** hybrid internet search **Agent Skill** for **Google AI Edge Gallery** (tuned for on-device `Gemma-4-E2B-it` on iOS & Android).
+
+## Architecture
+- **Primary (`edge-worker`)**: Self-owned Cloudflare Worker (Free Tier: 100k req/day) fanning out in parallel to zero-key providers (Bing Web/News RSS, Google News RSS, DuckDuckGo HTML/Instant Answer, Wikipedia) + a safe SSRF-guarded URL reader, fused with Reciprocal Rank Fusion (RRF) into a `<= 2,000` char Markdown digest.
+- **Automatic Fallback (`client-fallback`)**: Pure-client CORS/JSONP mesh (DuckDuckGo Instant Answer JSONP, Wikipedia, HN Algolia, Wikidata) that runs inside `WKWebView` if the Worker is unreachable or if you enter `client-only` as your secret.
+
+## Install in Google AI Edge Gallery
+1. Open **Agent Skills** → tap **Skills** → tap **`+`** → **Load skill from URL**.
+2. Paste:
+   ```text
+   https://jeffureta.github.io/edge-web-search/SKILL.md
+   ```
+3. Enter your personal `SEARCH_TOKEN` (or `client-only` for pure-client mode).
+
+## Development & Verification
+```bash
+npm run verify
+```

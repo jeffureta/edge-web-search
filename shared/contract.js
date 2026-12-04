@@ -76,3 +76,27 @@ export function parseSecretConfig(rawSecret, defaultWorkerUrl = '') {
 
   return { transport: 'worker', workerUrl: base, token: secret };
 }
+
+const WEATHER_PREFIX_RE = /^(?:what(?:'s| is)\s+the\s+)?(?:weather|forecast|temperature)\s+(?:in|for|at)\s+(.+)$/i;
+const WEATHER_SUFFIX_RE = /^(.+?)\s+(?:weather|forecast|temperature)$/i;
+const WEATHER_TRAILING_TIME_RE = /\s+\b(today|tomorrow|now|currently|this week)\b$/i;
+
+/**
+ * Extract a city/location if the query has weather intent, or return null.
+ * @param {string} rawQuery
+ * @returns {string|null}
+ */
+export function extractWeatherLocation(rawQuery) {
+  const cleaned = String(rawQuery || '').trim().replace(/[?!.]+$/g, '').trim();
+  if (!cleaned) return null;
+
+  let match = WEATHER_PREFIX_RE.exec(cleaned);
+  if (!match) {
+    match = WEATHER_SUFFIX_RE.exec(cleaned);
+  }
+  if (!match || !match[1]) return null;
+
+  const location = match[1].replace(WEATHER_TRAILING_TIME_RE, '').trim();
+  if (!location || /^(the|a|an|my|here)$/i.test(location)) return null;
+  return location;
+}

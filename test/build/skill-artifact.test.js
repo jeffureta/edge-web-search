@@ -17,9 +17,12 @@ describe('built skill artifacts', () => {
       const skillMd = fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8');
       const res = parseAndValidateSkillMd(skillMd, { expectedFolderName: 'edge-web-search' });
       assert.equal(res.ok, true, `SKILL.md invalid in ${dir}: ${res.errors.join('; ')}`);
-      assert.equal(res.frontmatter.metadata['require-secret'], true);
+      assert.equal(res.frontmatter.metadata['require-secret'], false);
     }
     assert.ok(fs.existsSync(path.join(DIST_PAGES, '.nojekyll')));
+    assert.ok(fs.existsSync(path.join(DIST_PAGES, '404.html')));
+    const page404 = fs.readFileSync(path.join(DIST_PAGES, '404.html'), 'utf8');
+    assert.ok(page404.includes('https://jeffureta.github.io/edge-web-search/'));
   });
 
   it('emits compliant landing page and executes live self-check in VM', async () => {
@@ -38,7 +41,11 @@ describe('built skill artifacts', () => {
       ['rerun-check-btn', { addEventListener: () => {} }],
       ['preflight-btn', { addEventListener: () => {} }],
       ['preflight-url-input', { value: 'https://jeffureta.github.io/edge-web-search/' }],
-      ['preflight-result', { textContent: '' }]
+      ['preflight-result', { textContent: '' }],
+      ['live-test-bench', { addEventListener: () => {} }],
+      ['test-bench-query', { value: 'test' }],
+      ['test-bench-mode', { value: '' }],
+      ['test-bench-output', { textContent: '' }]
     ]);
 
     const sandbox = {
@@ -49,9 +56,21 @@ describe('built skill artifacts', () => {
         if (String(url).endsWith('/SKILL.md')) {
           return { ok: true, status: 200, text: async () => skillMd };
         }
-        return { ok: true, status: 200, text: async () => bridgeHtml };
+        if (String(url).endsWith('/scripts/index.html')) {
+          return { ok: true, status: 200, text: async () => bridgeHtml };
+        }
+        return { ok: true, status: 200, json: async () => ({ query: { search: [] }, hits: [], search: [], articles: [] }) };
       },
-      URL
+      URL,
+      AbortController,
+      setTimeout,
+      clearTimeout,
+      encodeURIComponent,
+      JSON,
+      Promise,
+      Map,
+      Set,
+      Error
     };
     sandbox.window = Object.assign(sandbox, sandbox.window);
     vm.runInNewContext(scriptMatch[1], sandbox);
@@ -59,6 +78,10 @@ describe('built skill artifacts', () => {
     const rows = await sandbox.window.__edgeWebSearchPortal.runLiveSelfCheck();
     assert.equal(rows.length, 3);
     assert.ok(rows.every((r) => r.ok === true), `Expected all live checks to pass: ${JSON.stringify(rows)}`);
+
+    assert.equal(typeof sandbox.window.__edgeWebSearchTestBench?.runBench, 'function');
+    const benchOut = await sandbox.window.__edgeWebSearchTestBench.runBench(JSON.stringify({ query: 'test' }), '');
+    assert.ok(typeof JSON.parse(benchOut).result === 'string');
   });
 
   it('README.md advertises folder URL without /SKILL.md suffix', () => {
@@ -92,7 +115,7 @@ describe('built skill artifacts', () => {
     vm.runInNewContext(scriptMatch[1], sandbox);
 
     assert.equal(typeof sandbox.window.ai_edge_gallery_get_result, 'function');
-    const out = await sandbox.window.ai_edge_gallery_get_result(JSON.stringify({ query: 'test' }), 'client-only');
+    const out = await sandbox.window.ai_edge_gallery_get_result(JSON.stringify({ query: 'test' }), '');
     const parsed = JSON.parse(out);
     assert.ok(typeof parsed.result === 'string');
   });

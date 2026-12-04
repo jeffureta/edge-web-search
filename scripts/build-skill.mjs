@@ -19,7 +19,7 @@ function stripImportsExports(code) {
     .replace(/^export\s+\{[\s\S]*?\};\s*$/gm, '');
 }
 
-function buildSelfContainedHtml(defaultWorkerUrl) {
+function bundleRuntimeFiles() {
   const files = [
     'shared/contract.js',
     'shared/ranker.js',
@@ -28,13 +28,16 @@ function buildSelfContainedHtml(defaultWorkerUrl) {
     'skill/runtime.js'
   ];
 
-  const bundledJs = files
+  return files
     .map((rel) => {
       const raw = fs.readFileSync(path.join(ROOT, rel), 'utf8');
       return `// --- ${rel} ---\n${stripImportsExports(raw)}`;
     })
     .join('\n\n');
+}
 
+function buildSelfContainedHtml(defaultWorkerUrl) {
+  const bundledJs = bundleRuntimeFiles();
   const safeUrl = JSON.stringify(defaultWorkerUrl || '');
 
   return `<!DOCTYPE html>
@@ -59,11 +62,13 @@ ${bundledJs}
 `;
 }
 
-function buildLandingPage(publicSkillUrl) {
+function buildLandingPage(publicSkillUrl, defaultWorkerUrl = '') {
   const validatorSrc = stripImportsExports(
     fs.readFileSync(path.join(ROOT, 'shared/skill-validator.js'), 'utf8')
   );
+  const bundledRuntimeSrc = bundleRuntimeFiles();
   const safePublicUrl = JSON.stringify(publicSkillUrl);
+  const safeWorkerUrl = JSON.stringify(defaultWorkerUrl || '');
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -112,7 +117,7 @@ function buildLandingPage(publicSkillUrl) {
       <li>Update Google AI Edge Gallery (iOS v1.0.3+ recommended).</li>
       <li>Open <strong>Agent Skills</strong> → tap <strong>Skills</strong> → tap <strong>+</strong> → <strong>Load skill from URL</strong>.</li>
       <li>Paste <code>${publicSkillUrl}</code> and tap <strong>Add</strong>.</li>
-      <li>When prompted for a secret, enter <code>client-only</code> (or <code>https://your-worker.workers.dev|token</code>).</li>
+      <li><strong>Zero-secret install:</strong> No API key or secret prompt is required—it works immediately in smart client-only mode.</li>
     </ol>
   </div>
 
@@ -130,6 +135,22 @@ function buildLandingPage(publicSkillUrl) {
     <input id="preflight-url-input" type="url" value="${publicSkillUrl}" placeholder="https://username.github.io/skill-name/">
     <button id="preflight-btn" class="secondary" type="button">Check URL</button>
     <div id="preflight-result" class="muted" style="margin-top:0.5rem"></div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">5. Live Search Test Bench</h2>
+    <p class="muted">Run a live client-mesh query (Web, GDELT News, Open-Meteo Weather, or CORS-open URL) directly in your browser:</p>
+    <form id="live-test-bench" style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center">
+      <input id="test-bench-query" type="text" value="weather in Tagaytay" placeholder="Search query or https://..." style="flex:1;min-width:180px;padding:0.55rem 0.7rem;border:1px solid var(--border);border-radius:8px;font-size:0.95rem">
+      <select id="test-bench-mode" style="padding:0.55rem 0.7rem;border:1px solid var(--border);border-radius:8px;font-size:0.95rem">
+        <option value="">auto</option>
+        <option value="web">web</option>
+        <option value="news">news</option>
+        <option value="url">url</option>
+      </select>
+      <button id="test-bench-run" type="submit">Run Test</button>
+    </form>
+    <pre id="test-bench-output" style="background:#111827;color:#f9fafb;padding:0.75rem;border-radius:8px;overflow-x:auto;font-size:0.85rem;white-space:pre-wrap;margin-top:0.75rem">Ready.</pre>
   </div>
 
   <p><a href="https://github.com/jeffureta/edge-web-search">View Source on GitHub</a></p>
@@ -233,7 +254,60 @@ function buildLandingPage(publicSkillUrl) {
       runLiveSelfCheck();
     }
   })();
+
+  (function() {
+    'use strict';
+    ${bundledRuntimeSrc}
+
+    const runBench = createSkillHandler({ defaultWorkerUrl: ${safeWorkerUrl} });
+    window.__edgeWebSearchTestBench = { runBench: runBench };
+
+    if (typeof document !== 'undefined') {
+      const form = document.getElementById('live-test-bench');
+      const queryEl = document.getElementById('test-bench-query');
+      const modeEl = document.getElementById('test-bench-mode');
+      const outEl = document.getElementById('test-bench-output');
+      if (form && queryEl && modeEl && outEl) {
+        form.addEventListener('submit', async function(ev) {
+          if (ev && ev.preventDefault) ev.preventDefault();
+          outEl.textContent = 'Running...';
+          const payload = modeEl.value ? { query: queryEl.value, mode: modeEl.value } : { query: queryEl.value };
+          const raw = await runBench(JSON.stringify(payload), '');
+          try {
+            const parsed = JSON.parse(raw);
+            outEl.textContent = parsed.result || parsed.error || raw;
+          } catch {
+            outEl.textContent = raw;
+          }
+        });
+      }
+    }
+  })();
   </script>
+</body>
+</html>
+`;
+}
+
+function build404Page(publicSkillUrl) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Page Not Found — Edge Web Search</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 640px; margin: 3rem auto; padding: 0 1rem; line-height: 1.6; color: #111827; }
+    code { background: #eef2ff; color: #1e3a8a; padding: 0.25rem 0.5rem; border-radius: 6px; }
+    a.btn { display: inline-block; margin-top: 1rem; background: #1d4ed8; color: #fff; text-decoration: none; padding: 0.6rem 1rem; border-radius: 8px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>404 — Did you append <code>/SKILL.md</code>?</h1>
+  <p>In <strong>Google AI Edge Gallery</strong>, paste only the skill folder URL:</p>
+  <p><code>${publicSkillUrl}</code></p>
+  <p>The app appends <code>/SKILL.md</code> automatically. Including it manually causes a 404 HTML response and triggers <em>"Expected at least two '---' sections"</em>.</p>
+  <a class="btn" href="${publicSkillUrl}">Go to Edge Web Search Portal</a>
 </body>
 </html>
 `;
@@ -254,7 +328,7 @@ function main() {
     process.exit(1);
   }
 
-  const landingHtml = buildLandingPage(resolved.folderUrl);
+  const landingHtml = buildLandingPage(resolved.folderUrl, cfg.defaultWorkerUrl);
   const landingCheck = validateLandingPageInstallContract(landingHtml, resolved.folderUrl);
   if (!landingCheck.ok) {
     console.error('Landing page contract validation failed:', landingCheck.errors.join('; '));
@@ -262,6 +336,7 @@ function main() {
   }
 
   const html = buildSelfContainedHtml(cfg.defaultWorkerUrl);
+  const page404 = build404Page(resolved.folderUrl);
 
   for (const dir of [
     path.join(DIST_PAGES, 'scripts'),
@@ -273,6 +348,7 @@ function main() {
   fs.writeFileSync(path.join(DIST_PAGES, 'SKILL.md'), skillMd, 'utf8');
   fs.writeFileSync(path.join(DIST_PAGES, 'scripts/index.html'), html, 'utf8');
   fs.writeFileSync(path.join(DIST_PAGES, 'index.html'), landingHtml, 'utf8');
+  fs.writeFileSync(path.join(DIST_PAGES, '404.html'), page404, 'utf8');
   fs.writeFileSync(path.join(DIST_PAGES, '.nojekyll'), '', 'utf8');
 
   fs.writeFileSync(path.join(DIST_LOCAL, 'SKILL.md'), skillMd, 'utf8');

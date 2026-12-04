@@ -1,0 +1,11 @@
+name = "edge-web-search"
+main = "worker/index.js"
+compatibility_date = "2025-10-01"
+
+[vars]
+RATE_LIMIT_MAX = "30"
+RATE_LIMIT_WINDOW_MS = "60000"
+CACHE_TTL_WEB = "300"
+CACHE_TTL_NEWS = "120"
+CACHE_TTL_URL = "300"
+PROVIDER_TIMEOUT_MS = "4500"
